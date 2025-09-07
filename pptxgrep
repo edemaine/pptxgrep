@@ -1,0 +1,41 @@
+#!/bin/sh
+context=100
+opts="-P" # -P uses Perl regexes
+while true
+do
+  case "$1" in
+    --context) context="$2"; shift; shift ;;
+    -*) opts="$opts $1"; shift ;;
+    *) break ;;
+  esac
+done
+
+if [ $# -lt 2 ]
+then
+  echo Usage: "$0" [-i] [--context 100] pattern filename.pptx ...
+  exit 1
+fi
+
+pattern="$1"
+shift
+
+for filename in "$@"
+do
+  case "$filename" in
+    ~*) continue;;
+    */~*) continue;;
+  esac
+  unzip -c "$filename" ppt/slides/slide\*.xml | \
+  grep $opts -o "^  inflating: .*|.{0,$context}$pattern.{0,$context}" | \
+  awk '
+    /^  inflating: / {
+      if (match($2, /\/slides\/slide(.*)\./)) {
+        slide = substr($2, RSTART + 13, RLENGTH - 14)
+      }
+    }
+    ! /^  inflating: / {
+      print slide ":" $0
+    }
+  ' |
+  grep --label="$filename" --color=always -H $opts "$pattern"
+done
